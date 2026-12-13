@@ -30,4 +30,4 @@ jobs:
         run: |
           docker run --rm --network host -e HOST=127.0.0.1 -e USER=odoo -e PASSWORD=ci-disposable-only \
             -v "$PWD/addons:/mnt/extra-addons:ro" odoo:20.0-20261203 \
-            odoo -d boteco_addon_ci -i boteco_base --without-demo=True --stop-after-init --test-tags /boteco_base --http-interface=127.0.0.1
+            odoo -d boteco_addon_ci -i boteco_base,boteco_draft --without-demo=True --stop-after-init --test-tags /boteco_base,/boteco_draft --http-interface=127.0.0.1

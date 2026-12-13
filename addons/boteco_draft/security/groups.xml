@@ -1,0 +1,6 @@
+<odoo>
+    <record id="group_draft_operator" model="res.groups">
+        <field name="name">Boteco draft operator</field>
+        <field name="implied_ids" eval="[(4, ref('boteco_base.group_catalog_reader'))]"/>
+    </record>
+</odoo>
