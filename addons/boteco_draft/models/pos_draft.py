@@ -68,6 +68,10 @@ class PosOrder(models.Model):
     @api.model
     def boteco_create_draft(self, payload):
         """Create-only v1. Explicit authorization before narrow privileged native POS call."""
+        # A readonly bearer uses a PostgreSQL readonly cursor in Odoo 20.
+        # Reject explicitly rather than surfacing a database HTTP 500.
+        if self.env.cr.readonly:
+            raise AccessError("Writable Boteco draft credential required")
         actor = self.env.user
         if not actor.has_group("boteco_draft.group_draft_operator"):
             raise AccessError("Boteco draft permission required")
