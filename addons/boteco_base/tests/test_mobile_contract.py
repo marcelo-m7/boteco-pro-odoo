@@ -16,8 +16,8 @@ class TestMobileContract(TransactionCase):
             "product.product": "id display_name lst_price product_tmpl_id default_code barcode uom_id currency_id pos_categ_ids write_date",
             "restaurant.floor": "id name pos_config_ids sequence",
             "restaurant.table": "id table_number seats floor_id active",
-            "pos.session": "id name state config_id user_id currency_id payment_method_ids rescue start_at stop_at",
-            "pos.payment.method": "id name active is_cash_count split_transactions sequence type payment_method_type",
+            "pos.session": "id name state config_id user_id currency_id payment_method_ids start_at stop_at",
+            "pos.payment.method": "id name active sequence type payment_method_type",
             "res.currency": "id name symbol position decimal_places rounding",
             "product.pricelist": "id name currency_id company_id active",
         }
