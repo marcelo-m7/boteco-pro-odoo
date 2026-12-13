@@ -4,7 +4,7 @@ Local Odoo Community **20.0** addons for [Boteco Pro](https://github.com/marcelo
 
 ## Foundation
 
-`addons/boteco_base` depends on native Restaurant/POS and includes an Odoo runtime compatibility test for the existing mobile read contract. It does not grant new permissions, create orders, issue invoices, or implement sync. The next gate is a disposable two-company fixture with least-privilege ACLs and negative tests; do not use administrator credentials on a device.
+`addons/boteco_base` depends on native Restaurant/POS and includes an Odoo runtime compatibility test for the existing mobile read contract. It provides an opt-in catalog-reader role with scoped read ACLs and conditional record rules on the listed native models; it does not create orders, issue invoices, or implement sync. The isolated shell fixture in `tests/seed_contract.py` creates two synthetic companies/POS and a short-lived read-only key. It is not installed with the addon and must only be run against the disposable contract database. The native tests cover product isolation and rejected writes; cross-company HTTPS probes and other model-specific permissions still require integration validation. Do not assign the reader role to operational or administrator accounts; do not use administrator credentials on a device.
 
 Run `make check` for static manifest checks. CI also installs the addon on a fresh PostgreSQL 16 / Odoo 20.0 database and runs its tagged Odoo tests. The parent repository owns the cross-component acceptance probe. See [infra](https://github.com/marcelo-m7/boteco-pro-infra) for the disposable runtime.
 
