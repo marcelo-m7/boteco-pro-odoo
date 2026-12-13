@@ -113,3 +113,80 @@ class TestControlledDraft(TestPoSCommon):
         self.assertEqual(order.state, "draft")
         self.assertFalse(order.payment_ids)
         self.assertFalse(order.account_move)
+
+    def reconcile(self, payload=None, user=None):
+        return self.env["pos.order"].with_user(user or self.operator).boteco_reconcile_draft(
+            deepcopy(self.payload if payload is None else payload)
+        )
+
+    def test_reconcile_exact_and_unknown_without_mutation(self):
+        self.assertEqual(self.reconcile(), {"version": 1, "status": "unresolved"})
+        first = self.submit()
+        order = self.env["pos.order"].browse(first["order_id"])
+        before = (order.write_date, order.lines.write_date, order.lines.qty)
+        result = self.reconcile()
+        self.assertEqual(result["status"], "matched")
+        self.assertEqual(result["receipt"], dict(first, replayed=True))
+        self.assertEqual((order.write_date, order.lines.write_date, order.lines.qty), before)
+        changed = deepcopy(self.payload)
+        changed["lines"][0]["quantity"] = 3
+        self.assertEqual(self.reconcile(changed), {"version": 1, "status": "unresolved"})
+        self.assertFalse(order.payment_ids)
+        self.assertFalse(order.account_move)
+
+    def test_reconcile_changed_native_order_and_reject_replay(self):
+        first = self.submit()
+        order = self.env["pos.order"].browse(first["order_id"])
+        order.lines.qty = 3
+        self.assertEqual(self.reconcile(), {"version": 1, "status": "changed_or_closed"})
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self.submit()
+        self.assertEqual(order.lines.qty, 3)
+
+    def test_reconcile_closing_session_and_legacy_order(self):
+        first = self.submit()
+        order = self.env["pos.order"].browse(first["order_id"])
+        fingerprint = order.boteco_submission_state_digest
+        order.boteco_submission_state_digest = False
+        self.assertEqual(self.reconcile(), {"version": 1, "status": "changed_or_closed"})
+        order.boteco_submission_state_digest = fingerprint
+        self.pos_session.state = "closing_control"
+        self.assertEqual(self.reconcile(), {"version": 1, "status": "changed_or_closed"})
+        self.assertFalse(order.payment_ids)
+        self.assertFalse(order.account_move)
+
+    def test_reconcile_scope_and_revocation(self):
+        self.submit()
+        another = self.env["res.users"].create({
+            "name": "Other operator", "login": "boteco.qa.other.operator",
+            "company_id": self.env.company.id,
+            "company_ids": [Command.set(self.env.company.ids)],
+            "group_ids": [Command.set(self.env.ref("boteco_draft.group_draft_operator").ids)],
+        })
+        self.config.boteco_draft_user_ids = [Command.link(another.id)]
+        self.assertEqual(self.reconcile(user=another), {"version": 1, "status": "unresolved"})
+        with self.assertRaises(AccessError), self.env.cr.savepoint():
+            self.reconcile(user=self.reader)
+        foreign = self.env["res.company"].create({"name": "Other reconciliation company"})
+        with self.assertRaises(AccessError), self.env.cr.savepoint():
+            self.reconcile(dict(self.payload, company_id=foreign.id))
+        self.config.boteco_draft_user_ids = [Command.unlink(self.operator.id)]
+        with self.assertRaises(AccessError), self.env.cr.savepoint():
+            self.reconcile()
+
+    def test_reconcile_native_price_change(self):
+        first = self.submit()
+        order = self.env["pos.order"].browse(first["order_id"])
+        order.lines.price_unit = 5
+        self.assertEqual(self.reconcile(), {"version": 1, "status": "changed_or_closed"})
+        self.assertFalse(order.payment_ids)
+        self.assertFalse(order.account_move)
+
+    def test_reconcile_native_product_change(self):
+        first = self.submit()
+        order = self.env["pos.order"].browse(first["order_id"])
+        other = self.product.copy({"name": "Other QA product"})
+        order.lines.product_id = other
+        self.assertEqual(self.reconcile(), {"version": 1, "status": "changed_or_closed"})
+        self.assertFalse(order.payment_ids)
+        self.assertFalse(order.account_move)
