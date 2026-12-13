@@ -1,0 +1,32 @@
+id,name,model_id,group_id/id,operation,domain
+access_boteco_company,boteco catalog company,res.company,boteco_base.group_catalog_reader,r,
+access_boteco_pos,boteco catalog pos,pos.config,boteco_base.group_catalog_reader,r,
+access_boteco_category,boteco catalog category,pos.category,boteco_base.group_catalog_reader,r,
+access_boteco_product,boteco catalog product,product.product,boteco_base.group_catalog_reader,r,
+access_boteco_template,boteco catalog template,product.template,boteco_base.group_catalog_reader,r,
+access_boteco_floor,boteco catalog floor,restaurant.floor,boteco_base.group_catalog_reader,r,
+access_boteco_table,boteco catalog table,restaurant.table,boteco_base.group_catalog_reader,r,
+access_boteco_session,boteco catalog session,pos.session,boteco_base.group_catalog_reader,r,
+access_boteco_payment,boteco catalog payment,pos.payment.method,boteco_base.group_catalog_reader,r,
+access_boteco_pricelist,boteco catalog pricelist,product.pricelist,boteco_base.group_catalog_reader,r,
+access_boteco_currency,boteco catalog currency,res.currency,boteco_base.group_catalog_reader,r,
+scope_company,Boteco scope_company,res.company,,r,"[('id', 'in', user.company_ids.ids)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+no_write_company,Boteco no_write_company,res.company,,cud,"[('id', '=', False)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+scope_pos,Boteco scope_pos,pos.config,,r,"[('company_id', 'in', user.company_ids.ids)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+no_write_pos,Boteco no_write_pos,pos.config,,cud,"[('id', '=', False)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+no_write_category,Boteco no_write_category,pos.category,,cud,"[('id', '=', False)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+scope_product,Boteco scope_product,product.product,,r,"['|', ('company_id', '=', False), ('company_id', 'in', user.company_ids.ids)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+no_write_product,Boteco no_write_product,product.product,,cud,"[('id', '=', False)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+scope_template,Boteco scope_template,product.template,,r,"['|', ('company_id', '=', False), ('company_id', 'in', user.company_ids.ids)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+no_write_template,Boteco no_write_template,product.template,,cud,"[('id', '=', False)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+scope_floor,Boteco scope_floor,restaurant.floor,,r,"[('pos_config_ids.company_id', 'in', user.company_ids.ids), ('pos_config_ids', 'not any', [('company_id', 'not in', user.company_ids.ids)])] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+no_write_floor,Boteco no_write_floor,restaurant.floor,,cud,"[('id', '=', False)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+scope_table,Boteco scope_table,restaurant.table,,r,"[('floor_id.pos_config_ids.company_id', 'in', user.company_ids.ids), ('floor_id.pos_config_ids', 'not any', [('company_id', 'not in', user.company_ids.ids)])] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+no_write_table,Boteco no_write_table,restaurant.table,,cud,"[('id', '=', False)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+scope_session,Boteco scope_session,pos.session,,r,"[('company_id', 'in', user.company_ids.ids)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+no_write_session,Boteco no_write_session,pos.session,,cud,"[('id', '=', False)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+scope_payment,Boteco scope_payment,pos.payment.method,,r,"[('company_id', 'in', user.company_ids.ids)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+no_write_payment,Boteco no_write_payment,pos.payment.method,,cud,"[('id', '=', False)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+scope_pricelist,Boteco scope_pricelist,product.pricelist,,r,"['|', ('company_id', '=', False), ('company_id', 'in', user.company_ids.ids)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+no_write_pricelist,Boteco no_write_pricelist,product.pricelist,,cud,"[('id', '=', False)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"
+no_write_currency,Boteco no_write_currency,res.currency,,cud,"[('id', '=', False)] if user.has_group('boteco_base.group_catalog_reader') else [(1, '=', 1)]"

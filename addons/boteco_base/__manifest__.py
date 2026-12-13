@@ -8,5 +8,5 @@
     "license": "LGPL-3",
     "installable": True,
     "application": False,
-    "data": ["security/catalog_reader.xml", "security/ir.model.access.csv"],
+    "data": ["security/catalog_reader.xml", "security/ir.access.csv"],
 }
