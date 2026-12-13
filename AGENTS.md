@@ -1,0 +1,2 @@
+# Engineering
+Use native Odoo 20 ORM and models; do not duplicate POS or accounting. Add tests for every access rule and write path; never use sudo in a public operation to bypass tenant scope. Keep test fixtures separate and disposable. Do not send fiscal writes or use real credentials in CI. Use short branches and PRs. Keep manifest version 20.0.x.y.z and document exact tested versions. Do not introduce a custom API until the native contract is evaluated.

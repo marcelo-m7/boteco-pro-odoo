@@ -1,0 +1,33 @@
+name: Odoo 20 checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: make check
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16.16-bookworm
+        env:
+          POSTGRES_USER: odoo
+          POSTGRES_PASSWORD: ci-disposable-only
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U odoo" --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install and test native addon
+        run: |
+          docker run --rm --network host -e HOST=127.0.0.1 -e USER=odoo -e PASSWORD=ci-disposable-only \
+            -v "$PWD/addons:/mnt/extra-addons:ro" odoo:20.0-20261203 \
+            odoo -d boteco_addon_ci -i boteco_base --without-demo=True --stop-after-init --test-tags /boteco_base --http-interface=127.0.0.1
