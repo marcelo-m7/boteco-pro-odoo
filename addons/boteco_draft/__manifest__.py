@@ -1,6 +1,6 @@
 {
     "name": "Boteco Pro Controlled Drafts",
-    "version": "20.0.1.0.0",
+    "version": "20.0.1.1.0",
     "summary": "Opt-in mobile draft creation, without payments",
     "depends": ["boteco_base"],
     "author": "Monynha Softwares",

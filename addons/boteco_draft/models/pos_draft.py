@@ -65,6 +65,83 @@ class PosOrder(models.Model):
 
     boteco_submission_digest = fields.Char(groups="base.group_system", copy=False, readonly=True)
 
+    boteco_submission_state_digest = fields.Char(
+        groups="base.group_system", copy=False, readonly=True,
+    )
+
+    @api.model
+    def _boteco_authorized_scope(self, payload):
+        """Clear caller context and constrain privileged reads to the assigned POS."""
+        actor = self.with_context({}).env.user
+        if not actor.has_group("boteco_draft.group_draft_operator"):
+            raise AccessError("Boteco draft permission required")
+        if payload["company_id"] != actor.company_id.id or payload["company_id"] not in actor.company_ids.ids:
+            raise AccessError("Invalid draft scope")
+        orders = self.with_context({}, allowed_company_ids=[actor.company_id.id]).sudo()
+        config = orders.env["pos.config"].browse(payload["pos_id"]).exists()
+        if (not config or not config.active or not config.module_pos_restaurant
+                or config.company_id.id != actor.company_id.id
+                or actor.id not in config.boteco_draft_user_ids.ids):
+            raise AccessError("Invalid draft scope")
+        return actor, orders, config
+
+    @api.model
+    def boteco_reconcile_draft(self, payload):
+        """Read only: distinguish current exact matches from uncertain outcomes."""
+        digest = _validate(payload)
+        actor, orders, config = self._boteco_authorized_scope(payload)
+        # Exact identity and tenant scope in the query itself: no unrelated
+        # order is read or disclosed, including when a UUID is guessed.
+        order = orders.search([
+            ("uuid", "=", payload["order_uuid"]),
+            ("company_id", "=", config.company_id.id),
+            ("config_id", "=", config.id),
+            ("user_id", "=", actor.id),
+            ("boteco_submission_digest", "=", digest),
+        ], limit=1)
+        if not order:
+            return {"version": 1, "status": "unresolved"}
+        if (order.session_id.id != payload["session_id"]
+                or order.table_id.id != payload["table_id"]
+                or order.session_id.state != "opened"
+                or config.current_session_id != order.session_id
+                or not order._boteco_matches_original_state()):
+            return {"version": 1, "status": "changed_or_closed"}
+        return {
+            "version": 1, "status": "matched",
+            "receipt": order._boteco_draft_result(replayed=True),
+        }
+
+    def _boteco_state_digest(self):
+        """Fingerprint the persisted order, not freshly calculated catalog prices."""
+        self.ensure_one()
+        value = {
+            "uuid": self.uuid, "company": self.company_id.id,
+            "config": self.config_id.id, "session": self.session_id.id,
+            "table": self.table_id.id, "operator": self.user_id.id,
+            "currency": self.currency_id.id, "pricelist": self.pricelist_id.id,
+            "fiscal_position": self.fiscal_position_id.id, "partner": self.partner_id.id,
+            "state": self.state, "total": self.amount_total, "tax": self.amount_tax,
+            "paid": self.amount_paid, "return": self.amount_return,
+            "to_invoice": self.to_invoice, "invoice": self.account_move.id,
+            "payments": sorted(self.payment_ids.ids),
+            "lines": sorted([
+                [line.uuid, line.product_id.id, line.qty, line.note or "",
+                 line.price_unit, line.discount, line.price_subtotal,
+                 line.price_subtotal_incl, sorted(line.tax_ids.ids)]
+                for line in self.lines
+            ], key=lambda line: str(line[0])),
+        }
+        return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
+
+    def _boteco_matches_original_state(self):
+        self.ensure_one()
+        return bool(
+            self.state == "draft" and not self.payment_ids and not self.account_move
+            and not self.to_invoice and self.boteco_submission_state_digest
+            and self.boteco_submission_state_digest == self._boteco_state_digest()
+        )
+
     @api.model
     def boteco_create_draft(self, payload):
         """Create-only v1. Explicit authorization before narrow privileged native POS call."""
@@ -72,20 +149,8 @@ class PosOrder(models.Model):
         # Reject explicitly rather than surfacing a database HTTP 500.
         if self.env.cr.readonly:
             raise AccessError("Writable Boteco draft credential required")
-        actor = self.env.user
-        if not actor.has_group("boteco_draft.group_draft_operator"):
-            raise AccessError("Boteco draft permission required")
         digest = _validate(payload)
-        if payload["company_id"] != actor.company_id.id or payload["company_id"] not in actor.company_ids.ids:
-            raise AccessError("Invalid draft scope")
-
-        # Never pass client context, ORM commands or pricing to the privileged call.
-        orders = self.with_context({}, allowed_company_ids=[actor.company_id.id]).sudo()
-        config = orders.env["pos.config"].browse(payload["pos_id"]).exists()
-        if (not config or not config.active or not config.module_pos_restaurant
-                or config.company_id.id != actor.company_id.id
-                or actor.id not in config.boteco_draft_user_ids.ids):
-            raise AccessError("Invalid draft scope")
+        actor, orders, config = self._boteco_authorized_scope(payload)
         session = orders.env["pos.session"].browse(payload["session_id"]).exists()
         table = orders.env["restaurant.table"].browse(payload["table_id"]).exists()
         if (not session or session.config_id != config or not table or not table.active
@@ -109,7 +174,7 @@ class PosOrder(models.Model):
                     or previous.session_id != session or previous.table_id != table
                     or previous.user_id.id != actor.id
                     or previous.boteco_submission_digest != digest
-                    or previous.state != "draft" or previous.payment_ids or previous.account_move):
+                    or not previous._boteco_matches_original_state()):
                 raise ValidationError("Draft conflict")
             return previous._boteco_draft_result(replayed=True)
         if orders.search_count([
@@ -171,6 +236,7 @@ class PosOrder(models.Model):
         created = orders.search([("uuid", "=", payload["order_uuid"])], limit=1)
         if not created or created.state != "draft" or created.payment_ids or created.account_move:
             raise ValidationError("Draft persistence failed")
+        created.boteco_submission_state_digest = created._boteco_state_digest()
         return created._boteco_draft_result(replayed=False)
 
     def _boteco_draft_result(self, replayed):
