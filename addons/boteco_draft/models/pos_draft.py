@@ -1,5 +1,6 @@
 import hashlib
 import json
+import math
 from uuid import UUID
 
 from odoo import api, Command, fields, models
@@ -116,7 +117,8 @@ class PosOrder(models.Model):
 
         pricelist = config.pricelist_id
         currency = config.currency_id
-        if not pricelist or not currency or pricelist.currency_id != currency:
+        if (not pricelist or not currency or pricelist.currency_id != currency
+                or config.cash_rounding or config.use_presets):
             raise ValidationError("Unsupported pricing configuration")
         fiscal_position = config.default_fiscal_position_id
         commands = []
@@ -131,6 +133,8 @@ class PosOrder(models.Model):
                 raise ValidationError("Unsupported product configuration")
             qty = line["quantity"]
             price = pricelist._get_product_price(product, qty)
+            if not math.isfinite(price) or price < 0:
+                raise ValidationError("Unsupported product price")
             taxes = fiscal_position.map_tax(product.taxes_id.filtered_domain(
                 orders.env["account.tax"]._check_company_domain(config.company_id)
             ))

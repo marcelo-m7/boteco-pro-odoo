@@ -78,3 +78,38 @@ class TestControlledDraft(TestPoSCommon):
         with self.assertRaises(AccessError), self.env.cr.savepoint():
             self.submit()
         self.assertFalse(self.env["pos.order"].search([("uuid", "=", self.payload["order_uuid"])]))
+
+    def test_invalid_product_table_and_session(self):
+        foreign = self.env["res.company"].create({"name": "Boteco foreign scope"})
+        foreign_product = self.env["product.product"].with_company(foreign).create({
+            "name": "Foreign product", "company_id": foreign.id,
+            "available_in_pos": True, "list_price": 99,
+        })
+        payload = deepcopy(self.payload)
+        payload["lines"][0]["product_id"] = foreign_product.id
+        with self.assertRaises(AccessError), self.env.cr.savepoint():
+            self.submit(payload)
+        self.product.available_in_pos = False
+        with self.assertRaises(AccessError), self.env.cr.savepoint():
+            self.submit()
+        self.product.available_in_pos = True
+        self.table.active = False
+        with self.assertRaises(AccessError), self.env.cr.savepoint():
+            self.submit()
+        self.table.active = True
+        # A synthetic state change, not the native fiscal closing workflow.
+        self.pos_session.state = "closing_control"
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self.submit()
+        self.assertFalse(self.env["pos.order"].search([("uuid", "=", self.payload["order_uuid"])]))
+
+    def test_operator_has_no_raw_order_or_config_write(self):
+        result = self.submit()
+        order = self.env["pos.order"].browse(result["order_id"])
+        with self.assertRaises(AccessError), self.env.cr.savepoint():
+            order.with_user(self.operator).write({"state": "paid"})
+        with self.assertRaises(AccessError), self.env.cr.savepoint():
+            self.config.with_user(self.operator).write({"name": "unauthorized"})
+        self.assertEqual(order.state, "draft")
+        self.assertFalse(order.payment_ids)
+        self.assertFalse(order.account_move)
